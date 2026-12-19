@@ -3,6 +3,7 @@ import { authUserSchema, type AuthUserDto } from '@welyt/shared';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { z } from 'zod';
+import type { PendingHostedAuth } from './hosted-auth-contract';
 
 const androidTestId =
   __DEV__ && Platform.OS === 'android' ? process.env.EXPO_PUBLIC_WELYT_ANDROID_TEST_ID : undefined;
@@ -14,10 +15,18 @@ const sessionPrefix =
   androidTestId === undefined ? 'welyt.auth' : `welyt.e2e.${androidTestId}.auth`;
 const REFRESH_TOKEN_KEY = `${sessionPrefix}.refresh_token`;
 const CACHED_USER_KEY = `${sessionPrefix}.cached_user`;
+const PENDING_HOSTED_AUTH_KEY = `${sessionPrefix}.hosted_auth`;
 
 const persistedSessionSchema = z.object({
   refreshToken: z.string().min(1),
   user: authUserSchema,
+});
+
+const pendingHostedAuthSchema = z.object({
+  state: z.string().min(1),
+  codeVerifier: z.string().min(43),
+  redirectUri: z.string().min(1),
+  createdAt: z.number(),
 });
 
 export type PersistedSession = z.infer<typeof persistedSessionSchema>;
@@ -106,4 +115,30 @@ export async function updatePersistedUser(user: AuthUserDto): Promise<void> {
 
 export async function clearPersistedSession(): Promise<void> {
   await Promise.all([deleteRawItem(REFRESH_TOKEN_KEY), deleteRawItem(CACHED_USER_KEY)]);
+}
+
+/** Saves the single-use OAuth transaction so a browser round trip can resume after app relaunch. */
+export async function savePendingHostedAuth(pending: PendingHostedAuth): Promise<void> {
+  await setRawItem(PENDING_HOSTED_AUTH_KEY, JSON.stringify(pending));
+}
+
+/** Returns the saved OAuth transaction, or null when none is valid. */
+export async function loadPendingHostedAuth(): Promise<PendingHostedAuth | null> {
+  const raw = await getRawItem(PENDING_HOSTED_AUTH_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = pendingHostedAuthSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      await clearPendingHostedAuth();
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** Removes the saved OAuth transaction after it is consumed or cancelled. */
+export async function clearPendingHostedAuth(): Promise<void> {
+  await deleteRawItem(PENDING_HOSTED_AUTH_KEY);
 }

@@ -62,6 +62,7 @@ function RootNavigator() {
         contentStyle: { backgroundColor: colors.cream },
       }}
     >
+      <Stack.Screen name="auth/callback" />
       <Stack.Protected
         guard={isEmailVerified}
         redirectTo={needsEmailVerification ? '/verify-email' : '/sign-in'}

@@ -97,6 +97,21 @@ class AndroidDevice {
     assert.match(result, /Status: ok/, 'Android did not open the Welyt development client.');
   }
 
+  /** Opens an OAuth callback in the already-installed development client. */
+  async openUrl(uri) {
+    const result = await this.shell(
+      'am',
+      'start',
+      '-W',
+      '-a',
+      'android.intent.action.VIEW',
+      '-d',
+      uri,
+      this.packageName,
+    );
+    assert.match(result, /Status: ok/, 'Android did not open the Welyt OAuth callback.');
+  }
+
   async coldRestart(metroUrl) {
     await this.shell('am', 'force-stop', this.packageName);
     await this.open(metroUrl);

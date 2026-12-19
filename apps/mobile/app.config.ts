@@ -31,7 +31,7 @@ const identity = identities[appVariant];
 const config: ExpoConfig = {
   name: identity.name,
   slug: 'Welyt-mobile',
-  version: '0.1.1',
+  version: '0.1.2',
   scheme: identity.scheme,
   orientation: 'portrait',
   icon: './assets/icon.png',

@@ -10,6 +10,7 @@
     "mobile:ios": "pnpm --filter welyt-mobile run ios",
     "mobile:prebuild": "pnpm --filter welyt-mobile run prebuild",
     "mobile:export:check": "pnpm run shared:build && pnpm --filter welyt-mobile run export:check",
+    "mobile:test:auth": "pnpm --filter welyt-mobile run test:auth",
     "mobile:test:android": "pnpm run shared:build && pnpm --filter welyt-mobile run test:android",
     "mobile:build:android:production": "pnpm --filter welyt-mobile exec eas build --platform android --profile production",
     "mobile:build:android:preview": "pnpm --filter welyt-mobile exec eas build --platform android --profile preview",

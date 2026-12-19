@@ -321,6 +321,27 @@ export const authApi = {
     }
   },
 
+  async exchangeHostedCode(input: {
+    code: string;
+    redirectUri: string;
+    codeVerifier: string;
+  }): Promise<AuthSessionResponseDto> {
+    try {
+      const result = await getAuthKitClient().exchangeAuthorizationCode(input);
+      const user = await resolveSessionUser(result.user, result.access_token);
+      return {
+        user,
+        tokens: {
+          accessToken: result.access_token,
+          refreshToken: result.refresh_token,
+          expiresIn: result.expires_in,
+        },
+      };
+    } catch (error) {
+      throw toApiRequestError(error);
+    }
+  },
+
   async refresh(refreshToken?: string): Promise<{ tokens: AuthTokensDto }> {
     if (refreshToken && (!cachedTokens || cachedTokens.refreshToken !== refreshToken)) {
       seedAuthKitTokens({ refreshToken });

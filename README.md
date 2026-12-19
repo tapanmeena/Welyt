@@ -13,6 +13,9 @@ profile preferences (`GET/PATCH /auth/me`). `apps/mobile` integrates with AuthKi
 (`https://auth.tapanmeena.com`, pool `one-auth`, client `welyt-mobile`) via
 `@tapanmeena/authkit-client`, wiring Expo Router protected route groups, SecureStore session
 persistence, single-flight token refresh, React Query, Zustand, and React Hook Form auth screens.
+Sign-in and registration open the hosted One Auth page with PKCE. The hosted page follows the
+`one-auth` pool and Welyt client settings for password, email-code and passkey sign-in; Welyt does
+not hardcode those options. Verification and password recovery remain available in the mobile app.
 Verified users can manage accounts and balance snapshots in Accounts & Cash, track income receipts,
 and save monthly plans. Docker Compose runs the API with persistent SQLite storage behind an
 existing host Cloudflare Tunnel.
@@ -96,7 +99,14 @@ and connect it to Metro. A compatible development client must be built and insta
 `pnpm run mobile` does not create a native binary.
 
 For ordinary screen, style, navigation, and JavaScript changes, keep using Metro and the existing
-client.
+client. Hosted sign-in uses `expo-crypto` for secure native PKCE, so rebuild and install the
+development, preview, or production client when upgrading from an older binary. The mobile runtime
+version is `0.1.2`.
+
+The AuthKit `welyt-mobile` client must allow `welyt-dev://auth/callback`,
+`welyt-preview://auth/callback`, `welyt://auth/callback`, and the exact web origin callback
+(`http://localhost:8081/auth/callback` for local web). The browser returns to Welyt after sign-in;
+it does not replace the Welyt API's bearer-token verification.
 
 ### Run mobile for web
 
@@ -405,6 +415,7 @@ Run workspace commands from the repository root:
 | Generate / apply API Drizzle migrations       | `pnpm run api:db:generate` / `pnpm run api:db:migrate` |
 | Run API integration test suite                | `pnpm test`                                            |
 | Run Android hardware regression tests         | `pnpm run mobile:test:android`                         |
+| Test hosted authentication callback handling  | `pnpm run mobile:test:auth`                            |
 | Test mobile variant and update configuration  | `pnpm --filter welyt-mobile run test:config`           |
 | Type-check all workspaces                     | `pnpm run typecheck`                                   |
 | Lint / auto-fix all workspaces                | `pnpm run lint` / `pnpm run lint:fix`                  |

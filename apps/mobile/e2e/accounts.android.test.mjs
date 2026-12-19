@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -35,6 +35,7 @@ async function fixtureApi(cleanup) {
   const verifiedAt = new Date().toISOString();
   const validAccessTokens = new Map();
   const validRefreshTokens = new Set();
+  let hostedRequest = null;
 
   const authVerifier = {
     async verifyToken(token) {
@@ -115,6 +116,42 @@ async function fixtureApi(cleanup) {
     return { user: authkitUser, tokens: mintTokens(), verificationRequired: false };
   });
 
+  app.get('/oauth/authorize', async (request, reply) => {
+    const query = request.query ?? {};
+    assert.equal(query.client_id, 'welyt-mobile');
+    assert.equal(query.code_challenge_method, 'S256');
+    assert.match(query.code_challenge, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(query.redirect_uri, 'welyt-dev://auth/callback');
+    hostedRequest = { state: query.state, challenge: query.code_challenge };
+    return reply.type('text/html').send('<!doctype html><title>Welyt AuthKit fixture</title>');
+  });
+
+  app.post('/oauth/token', async (request, reply) => {
+    const body = request.body ?? {};
+    if (
+      !hostedRequest ||
+      body.code !== 'fixture-code' ||
+      body.grant_type !== 'authorization_code'
+    ) {
+      return reply.code(400).send({ error: { code: 'INVALID_GRANT', message: 'Invalid code' } });
+    }
+    assert.equal(body.redirect_uri, 'welyt-dev://auth/callback');
+    assert.equal(body.client_id, 'welyt-mobile');
+    assert.match(body.code_verifier, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(
+      createHash('sha256').update(body.code_verifier).digest('base64url'),
+      hostedRequest.challenge,
+    );
+    const tokens = mintTokens();
+    return {
+      access_token: tokens.accessToken,
+      refresh_token: tokens.refreshToken,
+      token_type: 'Bearer',
+      expires_in: tokens.expiresIn,
+      user: authkitUser,
+    };
+  });
+
   app.post('/v1/auth/refresh', async (request, reply) => {
     const body = request.body ?? {};
     if (!validRefreshTokens.has(body.refreshToken)) {
@@ -146,7 +183,12 @@ async function fixtureApi(cleanup) {
     .run();
 
   const origin = await app.listen({ host: '127.0.0.1', port: 0 });
-  return { credentials, rateOn, port: Number(new URL(origin).port) };
+  return {
+    credentials,
+    rateOn,
+    port: Number(new URL(origin).port),
+    getHostedRequest: () => hostedRequest,
+  };
 }
 
 async function freePort() {
@@ -304,9 +346,14 @@ test('Financial modules on a USB Android device', { timeout: 600_000 }, async (t
   if (
     !(await step(t, 'signs in as a verified user and shows an empty cash summary', async () => {
       await device.expectWithin(55_000, 'Welcome back');
-      await device.enter('Email address', api.credentials.email);
-      await device.enter('Password', api.credentials.password);
-      await device.tap('Sign in', { scroll: true });
+      await device.tap('Continue with One Auth');
+      const deadline = Date.now() + 18_000;
+      while (!api.getHostedRequest() && Date.now() < deadline) await delay(350);
+      assert.ok(api.getHostedRequest(), 'The app did not launch hosted sign-in.');
+      const callback = new URL('welyt-dev://auth/callback');
+      callback.searchParams.set('code', 'fixture-code');
+      callback.searchParams.set('state', api.getHostedRequest().state);
+      await device.openUrl(callback.toString());
       await device.expect('No accounts included in INR reporting', 'Accounts', 'Plan', 'More');
     }))
   ) {
